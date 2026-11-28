@@ -385,8 +385,8 @@ select.pill{appearance:none;-webkit-appearance:none;font-size:12px;font-weight:6
 .mv-btn:disabled{opacity:.3}
 .color-pick{display:grid;grid-template-columns:repeat(9,1fr);gap:7px}
 .color-pick .color-dot{width:100%;height:auto;aspect-ratio:1;border-radius:50%}
-.icon-pick{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;max-height:172px;overflow-y:auto;padding:2px}
-.icon-pick .ip-btn{aspect-ratio:1;border-radius:10px;border:1px solid var(--line);background:var(--card2);
+.icon-pick{display:grid;grid-template-columns:repeat(8,1fr);gap:6px;padding:2px}
+.icon-pick .ip-btn{height:42px;border-radius:10px;border:1px solid var(--line);background:var(--card2);
   color:var(--muted);display:grid;place-items:center}
 .icon-pick .ip-btn.on{border-color:var(--emerald);background:var(--soft);color:var(--emerald2)}
 .preview-row{display:flex;align-items:center;gap:10px;padding:10px 12px;background:var(--card2);
@@ -1979,7 +1979,7 @@ function drawCatEditor() {
       ${isNew ? `<div class="seg">
         <button type="button" class="seg-btn ${d.kind === 'expense' ? 'on exp' : ''}" data-act="catEditKind" data-kind="expense">지출 분류</button>
         <button type="button" class="seg-btn ${d.kind === 'income' ? 'on inc' : ''}" data-act="catEditKind" data-kind="income">수입 분류</button>
-      </div>` : `<div class="hint" style="margin-bottom:10px">${d.kind === 'income' ? '수입' : '지출'} 분류 · ${isLockedCat(d.id) ? '기본 분류라 삭제할 수 없어요' : '내역이 있으면 지울 때 옳길 분류를 고를 수 있어요'}</div>`}
+      </div>` : `<div class="hint" style="margin-bottom:10px">${d.kind === 'income' ? '수입' : '지출'} 분류 · ${isLockedCat(d.id) ? '기본 분류라 삭제할 수 없어요' : '내역이 있으면 지울 때 옮길 분류를 고를 수 있어요'}</div>`}
       <div class="field"><label for="catName">이름</label>
         <input type="text" id="catName" name="name" maxlength="12" value="${esc(d.name)}" placeholder="예: 반려동물" data-field="catName"></div>
       <div class="field"><label>색상</label><div class="color-pick">

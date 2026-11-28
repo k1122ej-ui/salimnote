@@ -1,7 +1,7 @@
 /* 살림노트 가계부 — 서비스 워커
    목적: ① 앱 설치 조건(등록된 SW + fetch 핸들러) 충족 ② 오프라인에서도 화면이 열리도록 앱 셸 캐시
    데이터는 localStorage에 있으므로 여기서 다루지 않는다. */
-var CACHE = 'salimnote-shell-v1';
+var CACHE = 'salimnote-shell-v2';
 var SHELL = [
   './',
   './index.html',

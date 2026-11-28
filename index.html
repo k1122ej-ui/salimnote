@@ -367,6 +367,32 @@ select.pill{appearance:none;-webkit-appearance:none;font-size:12px;font-weight:6
 .cat-chip span{font-size:9.5px;font-weight:700;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;
   text-overflow:ellipsis;max-width:100%}
 .cat-chip.on{background:var(--soft);border-color:var(--emerald);color:var(--emerald2)}
+.label-row{display:flex;align-items:center;gap:6px;margin-bottom:7px}
+.label-row .flabel{margin-bottom:0}
+.label-row .link-btn{margin-left:auto}
+/* 분류(카테고리) 관리 */
+.cat-row{display:flex;align-items:center;gap:10px;padding:9px 2px;border-top:1px solid var(--line)}
+.cat-row:first-of-type{border-top:0}
+.cat-ic{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;flex:none}
+.cat-row .cat-main{flex:1;min-width:0;text-align:left}
+.cat-row .cat-main b{display:block;font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cat-row .cat-main span{display:block;font-size:10.5px;color:var(--muted);font-weight:600;margin-top:1px}
+.cat-mv{display:flex;gap:4px;flex:none}
+.mv-btn{width:28px;height:28px;border-radius:9px;display:grid;place-items:center;color:var(--muted);
+  background:var(--card2);border:1px solid var(--line)}
+.mv-btn .ic{width:14px;height:14px}
+.mv-btn:active{background:var(--soft);color:var(--emerald2)}
+.mv-btn:disabled{opacity:.3}
+.color-pick{display:grid;grid-template-columns:repeat(9,1fr);gap:7px}
+.color-pick .color-dot{width:100%;height:auto;aspect-ratio:1;border-radius:50%}
+.icon-pick{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;max-height:172px;overflow-y:auto;padding:2px}
+.icon-pick .ip-btn{aspect-ratio:1;border-radius:10px;border:1px solid var(--line);background:var(--card2);
+  color:var(--muted);display:grid;place-items:center}
+.icon-pick .ip-btn.on{border-color:var(--emerald);background:var(--soft);color:var(--emerald2)}
+.preview-row{display:flex;align-items:center;gap:10px;padding:10px 12px;background:var(--card2);
+  border:1px solid var(--line);border-radius:12px;margin:0 0 12px}
+.preview-row b{display:block;font-size:13px;font-weight:750}
+.preview-row small{display:block;font-size:10.5px;color:var(--muted);font-weight:600;margin-top:1px}
 .switch-row{display:flex;align-items:center;gap:9px;padding:11px 12px;background:var(--card2);
   border-radius:12px;margin-bottom:12px;border:1px solid var(--line)}
 .switch-row .t{flex:1;font-size:12.5px;font-weight:700}
@@ -573,12 +599,18 @@ function makeCategories(sample) {
   INC_DEFS.forEach(([id, name, color, ic]) => out.push({ id, name, kind: 'income', color, icon: ic, budget: 0 }));
   return out;
 }
+/* 분류 편집에서 고를 수 있는 색·아이콘 (아이콘은 위 <symbol id="i-..."> 중에서) */
+const CAT_COLORS = ['#ef7a5b', '#e0625f', '#e0699e', '#b07d52', '#e39b4a', '#c2a14a', '#8fbf5a', '#4fae7f', '#0f9d76',
+  '#3aa7a0', '#5aa9b8', '#4a90d9', '#4f8fd0', '#7b8fd4', '#8b6fd4', '#a07ad6', '#6b8ba3', '#8d9a94'];
+const CAT_ICONS = ['food', 'cafe', 'transport', 'living', 'housing', 'telecom', 'shopping', 'health', 'culture', 'edu',
+  'gift', 'pet', 'insurance', 'etc', 'wallet', 'card', 'cash', 'bank', 'checkcard', 'chart', 'percent', 'refresh',
+  'transfer', 'add', 'calendar', 'target', 'bell'];
 
 /* ---------------- 2. 상태 ---------------- */
 const LS_KEY = 'gagebu.salimnote.v1';
 const DEFAULT_SETTINGS = { theme: 'light', monthBudget: 0, carryOver: true, transferColor: '#e39b4a', lastAccountId: null };
 let S = null;
-const ui = { view: 'home', ym: thisYM(), selDate: TODAY, filter: { type: 'all', cat: 'all', q: '' }, draft: null, sms: null, confirmCb: null, editAccount: null };
+const ui = { view: 'home', ym: thisYM(), selDate: TODAY, filter: { type: 'all', cat: 'all', q: '' }, draft: null, sms: null, confirmCb: null, editAccount: null, catMgr: null, catEdit: null, catRestore: null };
 
 function storageWorks() {
   try { const k = '__gb_test__'; localStorage.setItem(k, '1'); localStorage.removeItem(k); return true; }
@@ -718,6 +750,26 @@ const catById = id => S.categories.find(c => c.id === id) || { id: 'etc', name: 
 const accById = id => S.accounts.find(a => a.id === id) || null;
 const accIcon = a => a ? ({ cash: 'cash', bank: 'bank', check: 'checkcard', credit: 'card' }[a.type] || 'wallet') : 'wallet';
 const catList = kind => S.categories.filter(c => c.kind === kind);
+/* 분류 관리 도우미 */
+const LOCKED_CAT_IDS = ['etc', 'etc_in']; /* 기본 '기타'는 삭제 불가(내역 이관 대상) */
+const isLockedCat = id => LOCKED_CAT_IDS.indexOf(id) >= 0;
+const fallbackCatId = kind => (kind === 'income' ? 'etc_in' : 'etc');
+function catUsage(id) {
+  let tx = 0, fixed = 0, sum = 0;
+  for (const t of S.transactions) if (t.categoryId === id) { tx++; if (t.type === 'expense') sum += t.amount; }
+  for (const f of S.fixed) if (f.categoryId === id) fixed++;
+  return { tx, fixed, sum };
+}
+function uniqueCatId(kind) {
+  const base = kind === 'income' ? 'in' : 'ex';
+  let id;
+  do { id = base + '_' + Math.random().toString(36).slice(2, 8); } while (S.categories.some(c => c.id === id));
+  return id;
+}
+function validCatId(id, kind) {
+  const c = S.categories.find(x => x.id === id && x.kind === kind);
+  return c ? c.id : lastCatOf(kind);
+}
 const defaultAcc = () => { const a = accById(S.settings.lastAccountId); return a ? a.id : (S.accounts[0] ? S.accounts[0].id : ''); };
 const defaultAccFor = type => {
   if (type === 'income') {
@@ -1406,6 +1458,16 @@ function settingsHTML() {
     </div>
 
     <div class="card">
+      <div class="card-head"><h3>분류 관리</h3><span class="sub">카테고리 추가·수정·삭제</span></div>
+      <button class="set-row" data-act="catManage" data-kind="expense"><span class="si">${icon('food')}</span>
+        <span class="st"><b>지출 분류</b><span>${catList('expense').length}개 · 이름·색·아이콘·예산</span></span>
+        <span class="chev">${icon('right', 'sm')}</span></button>
+      <button class="set-row" data-act="catManage" data-kind="income"><span class="si">${icon('wallet')}</span>
+        <span class="st"><b>수입 분류</b><span>${catList('income').length}개 · 이름·색·아이콘</span></span>
+        <span class="chev">${icon('right', 'sm')}</span></button>
+    </div>
+
+    <div class="card">
       <div class="card-head"><h3>백업 · 내려받기</h3></div>
       <button class="set-row" data-act="exportCsv"><span class="si">${icon('download')}</span>
         <span class="st"><b>CSV (엑셀)로 내보내기</b><span>전체 내역을 스프레드시트용으로 저장</span></span>
@@ -1439,20 +1501,21 @@ function settingsHTML() {
         • 주소를 연 뒤 Chrome 오른쪽 위 ⋮ → <b>앱 설치</b>(또는 홈 화면에 추가)를 누르면 앱처럼 전체 화면으로 열려요.<br>
         • 기록 ${fmt(S.transactions.length)}건 · 결제수단 ${S.accounts.length}개 · 마지막 저장 ${savedAt}
       </div>
-      <div class="hint" style="margin-top:8px;text-align:center">살림노트 가계부 v1.0 · 단일 파일 오프라인 웹앱</div>
+      <div class="hint" style="margin-top:8px;text-align:center">살림노트 가계부 v1.2 · 단일 파일 오프라인 웹앱</div>
     </div>
   </div>`;
 }
 
 /* ---------------- 7. 모달 ---------------- */
-function openModal(html) {
-  $('#modalRoot').innerHTML = `<div class="backdrop" data-act="closeModal"></div>${html}`;
+function openModal(html, closeAct) {
+  $('#modalRoot').innerHTML = `<div class="backdrop" data-act="${closeAct || 'closeModal'}"></div>${html}`;
   document.body.style.overflow = 'hidden';
 }
 function closeModal() {
   $('#modalRoot').innerHTML = '';
   document.body.style.overflow = '';
   ui.confirmCb = null;
+  ui.catMgr = null; ui.catEdit = null; ui.catRestore = null;
 }
 function sheetClose() { return `<button type="button" class="close-x" data-act="closeModal" aria-label="닫기">${icon('x')}</button>`; }
 
@@ -1480,10 +1543,10 @@ function openEntry(p) {
     const t = S.transactions.find(x => x.id === p.id);
     if (!t) return;
     if (t.type === 'transfer') return openTransfer({ id: t.id });
-    ui.draft = { id: t.id, type: t.type, amount: String(t.amount), date: t.date, categoryId: t.categoryId, accountId: t.accountId, memo: t.memo || '', splits: t.splits ? t.splits.map(s => ({ accountId: s.accountId, amount: s.amount })) : null };
+    ui.draft = { id: t.id, type: t.type, amount: String(t.amount), date: t.date, categoryId: validCatId(t.categoryId, t.type), accountId: t.accountId, memo: t.memo || '', splits: t.splits ? t.splits.map(s => ({ accountId: s.accountId, amount: s.amount })) : null };
   } else {
     const type = p.type || 'expense';
-    ui.draft = { id: null, type, amount: p.amount ? String(p.amount) : '', date: p.date || ui.selDate || TODAY, categoryId: p.categoryId || lastCatOf(type), accountId: p.accountId || defaultAccFor(type), memo: p.memo || '', splits: null };
+    ui.draft = { id: null, type, amount: p.amount ? String(p.amount) : '', date: p.date || ui.selDate || TODAY, categoryId: validCatId(p.categoryId, type), accountId: p.accountId || defaultAccFor(type), memo: p.memo || '', splits: null };
   }
   drawEntry();
 }
@@ -1498,7 +1561,7 @@ function drawEntry() {
         <button type="button" class="seg-btn ${d.type === 'income' ? 'on inc' : ''}" data-act="entryType" data-type="income">수입</button>
       </div>
       <div class="amount-row"><input name="amount" inputmode="numeric" data-field="amount" value="${d.amount ? fmt(d.amount) : ''}" placeholder="0" aria-label="금액"><span class="w">원</span></div>
-      <div class="field"><label>분류</label><div class="cat-grid" id="catGrid">${catGridHTML(d)}</div></div>
+      <div class="field"><div class="label-row"><span class="flabel">분류</span><button type="button" class="link-btn" data-act="catManage" data-kind="${d.type}">${icon('edit', 'sm')} 관리</button></div><div class="cat-grid" id="catGrid">${catGridHTML(d)}</div></div>
       <div class="row2">
         <div class="field"><label>날짜</label><input type="date" name="date" data-field="date" value="${d.date}"></div>
         <div class="field"><label>결제수단</label><select name="accountId" data-field="accountId">${accOptions(d.accountId)}</select></div>
@@ -1561,10 +1624,7 @@ function submitEntry(form) {
     if (acc2 === accountId) { entryError('두 결제수단이 같아요. 다르게 골라 주세요.'); return; }
     splits = [{ accountId, amount: amount - a2 }, { accountId: acc2, amount: a2 }];
   }
-  if (!splits && S.categories.some(c => c.id === d.categoryId)) {
-    const c = catById(d.categoryId);
-    if (c.kind !== d.type) d.categoryId = lastCatOf(d.type);
-  }
+  if (!S.categories.some(c => c.id === d.categoryId && c.kind === d.type)) d.categoryId = lastCatOf(d.type);
   const acc = accById(accountId);
   if (d.type === 'expense' && acc) S.settings.lastAccountId = accountId;
   if (d.id) {
@@ -1840,6 +1900,211 @@ function confirmModal(opts) {
     </div></div>`);
 }
 
+/* ----- 분류(카테고리) 관리 ----- */
+const catCloseBtn = () => `<button type="button" class="close-x" data-act="catClose" aria-label="닫기">${icon('x')}</button>`;
+function openCatManage(kind, fromEntry) {
+  ui.catMgr = { kind: kind === 'income' ? 'income' : 'expense', returnTo: fromEntry ? 'entry' : 'view' };
+  ui.catEdit = null;
+  drawCatManage();
+}
+function closeCatManage() {
+  const back = ui.catMgr ? ui.catMgr.returnTo : 'view';
+  ui.catMgr = null; ui.catEdit = null;
+  if (back === 'entry' && ui.draft) drawEntry();
+  else { closeModal(); render(); }
+}
+function drawCatManage() {
+  const kind = ui.catMgr ? ui.catMgr.kind : 'expense';
+  const list = catList(kind);
+  const rows = list.map((c, i) => {
+    const u = catUsage(c.id);
+    const meta = [];
+    if (kind === 'expense' && c.budget) meta.push(`예산 ${fmtWon(c.budget)}`);
+    if (u.tx) meta.push(`기록 ${fmt(u.tx)}건`);
+    if (u.fixed) meta.push(`고정지출 ${u.fixed}건`);
+    if (!meta.length) meta.push('사용 없음');
+    if (isLockedCat(c.id)) meta.push('기본 분류 · 삭제 불가');
+    return `<div class="cat-row">
+      <span class="cat-ic" style="background:${c.color}1f;color:${c.color}">${icon(c.icon)}</span>
+      <button type="button" class="cat-main" data-act="catEdit" data-cat="${c.id}">
+        <b>${esc(c.name)}</b><span>${esc(meta.join(' · '))}</span></button>
+      <span class="cat-mv">
+        <button type="button" class="mv-btn" data-act="catUp" data-cat="${c.id}" aria-label="위로" ${i === 0 ? 'disabled' : ''}>${icon('up', 'sm')}</button>
+        <button type="button" class="mv-btn" data-act="catDown" data-cat="${c.id}" aria-label="아래로" ${i === list.length - 1 ? 'disabled' : ''}>${icon('down', 'sm')}</button>
+      </span>
+    </div>`;
+  }).join('');
+  openModal(`<div class="sheet"><div class="sheet-grab"></div>
+    <div class="sheet-in">
+      <div class="sheet-head"><h3>분류 관리</h3><div class="right">${catCloseBtn()}</div></div>
+      <div class="seg">
+        <button type="button" class="seg-btn ${kind === 'expense' ? 'on exp' : ''}" data-act="catKind" data-kind="expense">지출</button>
+        <button type="button" class="seg-btn ${kind === 'income' ? 'on inc' : ''}" data-act="catKind" data-kind="income">수입</button>
+      </div>
+      <p class="hint" style="margin:-4px 0 8px">분류를 누르면 이름·색·아이콘·예산을 바꿀 수 있어요. ▲▼로 순서를 바꿔요.</p>
+      <div id="catRows">${rows || '<div class="sms-empty">분류가 없어요. 아래에서 추가해 주세요.</div>'}</div>
+      <button type="button" class="btn primary block" data-act="catAdd" style="margin-top:12px">${icon('add')} 새 분류 추가</button>
+      <button type="button" class="btn ghost block" data-act="catRestore" style="margin-top:6px">${icon('undo')} 기본 분류 되살리기</button>
+      <p class="form-note">'기타'(수입은 '기타수입')는 내역을 옮겨 담는 기본 분류라 삭제할 수 없어요.</p>
+    </div></div>`, 'catClose');
+}
+function captureCatForm() {
+  const f = $('form[data-form=cat]');
+  if (!f || !ui.catEdit) return;
+  const nf = f.elements['name'], bf = f.elements['budget'];
+  if (nf) ui.catEdit.name = nf.value;
+  if (bf) ui.catEdit.budget = numOf(bf.value);
+}
+function openCatEditor(id, kind) {
+  if (id) {
+    const c = S.categories.find(x => x.id === id);
+    if (!c) { drawCatManage(); return; }
+    ui.catEdit = { id: c.id, kind: c.kind, name: c.name, color: c.color, icon: c.icon, budget: c.budget || 0 };
+  } else {
+    const k = kind === 'income' ? 'income' : 'expense';
+    ui.catEdit = { id: null, kind: k, name: '', color: CAT_COLORS[k === 'income' ? 8 : 0], icon: k === 'income' ? 'wallet' : 'etc', budget: 0 };
+  }
+  drawCatEditor();
+}
+function drawCatEditor() {
+  const d = ui.catEdit;
+  if (!d) { drawCatManage(); return; }
+  const isNew = !d.id;
+  openModal(`<div class="sheet"><div class="sheet-grab"></div>
+    <form class="sheet-in" data-form="cat" novalidate autocomplete="off">
+      <div class="sheet-head"><h3>${isNew ? '새 분류' : '분류 편집'}</h3><div class="right">${catCloseBtn()}</div></div>
+      ${isNew ? `<div class="seg">
+        <button type="button" class="seg-btn ${d.kind === 'expense' ? 'on exp' : ''}" data-act="catEditKind" data-kind="expense">지출 분류</button>
+        <button type="button" class="seg-btn ${d.kind === 'income' ? 'on inc' : ''}" data-act="catEditKind" data-kind="income">수입 분류</button>
+      </div>` : `<div class="hint" style="margin-bottom:10px">${d.kind === 'income' ? '수입' : '지출'} 분류 · ${isLockedCat(d.id) ? '기본 분류라 삭제할 수 없어요' : '내역이 있으면 지울 때 옳길 분류를 고를 수 있어요'}</div>`}
+      <div class="field"><label for="catName">이름</label>
+        <input type="text" id="catName" name="name" maxlength="12" value="${esc(d.name)}" placeholder="예: 반려동물" data-field="catName"></div>
+      <div class="field"><label>색상</label><div class="color-pick">
+        ${CAT_COLORS.map(c => `<button type="button" class="color-dot ${d.color === c ? 'on' : ''}" style="background:${c}" data-act="catColor" data-color="${c}" aria-label="색 ${c}"></button>`).join('')}
+      </div></div>
+      <div class="field"><label>아이콘</label><div class="icon-pick">
+        ${CAT_ICONS.map(i => `<button type="button" class="ip-btn ${d.icon === i ? 'on' : ''}" data-act="catIcon" data-icon="${i}" aria-label="아이콘 ${i}">${icon(i)}</button>`).join('')}
+      </div></div>
+      ${d.kind === 'expense' ? `<div class="field"><label for="catBudget">월 예산 (선택)</label>
+        <input type="text" id="catBudget" name="budget" inputmode="numeric" value="${d.budget ? fmt(d.budget) : ''}" placeholder="0" data-field="catBudget"></div>` : ''}
+      <div class="preview-row"><span class="cat-ic" style="background:${d.color}1f;color:${d.color}">${icon(d.icon)}</span>
+        <span><b>${esc(d.name || '이름 없음')}</b><small>${d.kind === 'income' ? '수입' : '지출'}${d.kind === 'expense' && d.budget ? ' · 예산 ' + fmtWon(d.budget) : ''}</small></span></div>
+      <div id="entryErr"></div>
+      <button class="btn primary block" type="submit">${isNew ? '분류 추가' : '저장'}</button>
+      ${isNew ? '' : `<div class="btn-row" style="margin-top:8px"><button type="button" class="btn danger" data-act="catDelete" data-cat="${d.id}" ${isLockedCat(d.id) ? 'disabled' : ''}>${icon('trash')} 이 분류 삭제</button></div>`}
+      <button type="button" class="btn ghost block" data-act="catBack" style="margin-top:6px">${icon('left')} 목록으로</button>
+    </form></div>`, 'catClose');
+}
+function submitCat(form) {
+  const d = ui.catEdit;
+  if (!d) return;
+  const nameEl = form.elements['name'];
+  const name = String(nameEl ? nameEl.value : d.name).trim().replace(/\s+/g, ' ');
+  const budgetEl = form.elements['budget'];
+  const budget = d.kind === 'expense' && budgetEl ? numOf(budgetEl.value) : 0;
+  if (!name) { entryError('분류 이름을 입력해 주세요.'); if (nameEl) nameEl.focus(); return; }
+  if (S.categories.some(c => c.kind === d.kind && c.id !== d.id && c.name.trim().toLowerCase() === name.toLowerCase())) {
+    entryError('같은 이름의 분류가 이미 있어요.'); if (nameEl) nameEl.focus(); return;
+  }
+  if (d.id) {
+    const c = S.categories.find(x => x.id === d.id);
+    if (!c) { toast('이미 삭제된 분류예요.'); ui.catEdit = null; drawCatManage(); return; }
+    Object.assign(c, { name, color: d.color, icon: d.icon, budget });
+    save();
+    ui.catEdit = null;
+    toast(`'${name}' 분류를 저장했어요`);
+    drawCatManage();
+  } else {
+    const id = uniqueCatId(d.kind);
+    S.categories.push({ id, name, kind: d.kind, color: d.color, icon: d.icon, budget });
+    save(); ui.catEdit = null;
+    if (ui.catMgr && ui.catMgr.returnTo === 'entry' && ui.draft && ui.draft.type === d.kind) ui.draft.categoryId = id;
+    toast(`'${name}' 분류를 추가했어요`);
+    drawCatManage();
+  }
+}
+function moveCat(id, dir) {
+  const c = S.categories.find(x => x.id === id);
+  if (!c) return;
+  const idx = S.categories.indexOf(c);
+  let j = idx + dir;
+  while (j >= 0 && j < S.categories.length && S.categories[j].kind !== c.kind) j += dir;
+  if (j < 0 || j >= S.categories.length) return;
+  S.categories[idx] = S.categories[j];
+  S.categories[j] = c;
+  save(); drawCatManage();
+}
+function catDeleteConfirm(id) {
+  const c = S.categories.find(x => x.id === id);
+  if (!c) { drawCatManage(); return; }
+  if (isLockedCat(c.id)) { toast('기본 분류(기타)는 삭제할 수 없어요.'); return; }
+  const others = catList(c.kind).filter(x => x.id !== id);
+  if (!others.length) { toast('분류가 하나뿐이라 삭제할 수 없어요. 새 분류를 먼저 추가해 주세요.'); return; }
+  const u = catUsage(id);
+  const fb = fallbackCatId(c.kind);
+  const repl = others.some(x => x.id === fb) ? fb : others[0].id;
+  const opts = others.map(x => `<option value="${x.id}" ${x.id === repl ? 'selected' : ''}>${esc(x.name)}</option>`).join('');
+  const used = u.tx + u.fixed;
+  openModal(`<div class="sheet"><div class="sheet-grab"></div>
+    <div class="sheet-in">
+      <div class="sheet-head"><h3>분류 삭제</h3><div class="right"><button type="button" class="close-x" data-act="catDelCancel" aria-label="닫기">${icon('x')}</button></div></div>
+      <p style="font-size:13px;color:var(--muted);font-weight:600;line-height:1.6;margin-bottom:12px">'<b>${esc(c.name)}</b>' 분류를 지울까요? 이 작업은 되돌릴 수 없어요.</p>
+      ${used ? `<div class="field"><label>이 분류를 쓰는 내역을 옮길 분류</label><select id="catRepl">${opts}</select>
+        <div class="hint" style="margin-top:6px">기록 <b>${fmt(u.tx)}건</b>${u.fixed ? ` · 고정지출 <b>${u.fixed}건</b>` : ''}이 선택한 분류로 옮겨져요.</div></div>`
+      : `<p class="hint">이 분류를 쓰는 기록이 없어 바로 지울 수 있어요.</p>`}
+      <div class="btn-row"><button class="btn" data-act="catDelCancel">취소</button>
+        <button class="btn danger" data-act="catDelOk" data-cat="${id}">${icon('trash')} 삭제</button></div>
+    </div></div>`, 'catDelCancel');
+}
+function catDeleteOk(id) {
+  const c = S.categories.find(x => x.id === id);
+  if (!c) { drawCatManage(); return; }
+  const others = catList(c.kind).filter(x => x.id !== id);
+  if (!others.length) { toast('분류가 하나뿐이라 삭제할 수 없어요.'); drawCatManage(); return; }
+  const fb = fallbackCatId(c.kind);
+  const sel = $('#catRepl');
+  let repl = sel && sel.value ? sel.value : (others.some(x => x.id === fb) ? fb : others[0].id);
+  if (!others.some(x => x.id === repl)) repl = others.some(x => x.id === fb) ? fb : others[0].id;
+  let n = 0, f = 0;
+  S.transactions.forEach(t => { if (t.categoryId === id) { t.categoryId = repl; n++; } });
+  S.fixed.forEach(x => { if (x.categoryId === id) { x.categoryId = repl; f++; } });
+  S.categories = S.categories.filter(x => x.id !== id);
+  if (ui.filter.cat === id) ui.filter.cat = 'all';
+  if (ui.draft && ui.draft.categoryId === id) ui.draft.categoryId = validCatId(repl, ui.draft.type);
+  save();
+  ui.catEdit = null;
+  const rn = (S.categories.find(x => x.id === repl) || {}).name || '';
+  toast(n + f ? `'${c.name}'을(를) 지우고 ${n + f}건을 '${rn}'(으)로 옮겼어요` : `'${c.name}' 분류를 삭제했어요`);
+  drawCatManage();
+}
+function restoreDefaultCats() {
+  const cand = [];
+  CAT_DEFS.forEach(([id, name, color, ic]) => cand.push({ id, name, kind: 'expense', color, icon: ic, budget: 0 }));
+  INC_DEFS.forEach(([id, name, color, ic]) => cand.push({ id, name, kind: 'income', color, icon: ic, budget: 0 }));
+  const missing = cand.filter(c => !S.categories.some(x => x.id === c.id));
+  if (!missing.length) { toast('기본 분류가 모두 있어요.'); return; }
+  ui.catRestore = missing;
+  openModal(`<div class="sheet"><div class="sheet-grab"></div>
+    <div class="sheet-in">
+      <div class="sheet-head"><h3>기본 분류 되살리기</h3><div class="right"><button type="button" class="close-x" data-act="catDelCancel" aria-label="닫기">${icon('x')}</button></div></div>
+      <p style="font-size:13px;color:var(--muted);font-weight:600;line-height:1.6;margin-bottom:10px">지운 기본 분류 <b>${missing.length}개</b>를 다시 넣어요. 지금 만든 분류와 기록은 그대로 두고, 예산은 0으로 넣어요.</p>
+      <div class="hint" style="margin-bottom:14px">${missing.map(c => esc(c.name) + (c.kind === 'income' ? '(수입)' : '')).join(' · ')}</div>
+      <div class="btn-row"><button class="btn" data-act="catDelCancel">취소</button>
+        <button class="btn primary" data-act="catRestoreOk">${icon('undo')} 되살리기</button></div>
+    </div></div>`, 'catDelCancel');
+}
+function catRestoreOk() {
+  const missing = ui.catRestore || [];
+  let added = 0, skipped = 0;
+  missing.forEach(c => {
+    if (S.categories.some(x => x.kind === c.kind && x.name.trim() === c.name)) { skipped++; return; }
+    S.categories.push(Object.assign({}, c)); added++;
+  });
+  ui.catRestore = null;
+  save(); drawCatManage();
+  toast(skipped ? `기본 분류 ${added}개를 되살렸어요 · ${skipped}개는 같은 이름이 있어 건너뛰었어요` : `기본 분류 ${added}개를 되살렸어요`);
+}
+
 /* ---------------- 8. 백업 / 내보내기 ---------------- */
 function download(filename, content, mime) {
   const blob = new Blob([content], { type: mime || 'text/plain;charset=utf-8' });
@@ -2088,6 +2353,27 @@ document.addEventListener('click', e => {
     case 'resetEmpty': confirmModal({ title: '빈 가계부로 시작할까요?', danger: true, okText: '모두 지우기', body: '모든 기록·고정지출이 지워져요. 이 작업은 되돌릴 수 없어요. 먼저 JSON 백업을 받아 두면 안전해요.', onOk: () => { S = seedEmpty(); save(); closeModal(); ui.ym = thisYM(); ui.selDate = TODAY; ui.filter = { type: 'all', cat: 'all', q: '' }; applyTheme(); render(); toast('빈 가계부를 열었어요'); } }); break;
     case 'confirmOk': { const cb = ui.confirmCb; ui.confirmCb = null; if (cb) cb(); break; }
     case 'voice': startVoice(); break;
+    case 'catManage': {
+      const fromEntry = !!el.closest('form[data-form=entry]');
+      if (fromEntry) captureEntryForm();
+      openCatManage(el.dataset.kind || (ui.draft ? ui.draft.type : 'expense'), fromEntry);
+      break;
+    }
+    case 'catClose': closeCatManage(); break;
+    case 'catKind': ui.catMgr.kind = el.dataset.kind === 'income' ? 'income' : 'expense'; drawCatManage(); break;
+    case 'catAdd': openCatEditor(null, ui.catMgr ? ui.catMgr.kind : 'expense'); break;
+    case 'catEdit': openCatEditor(el.dataset.cat); break;
+    case 'catEditKind': captureCatForm(); ui.catEdit.kind = el.dataset.kind === 'income' ? 'income' : 'expense'; if (ui.catEdit.kind === 'income') ui.catEdit.budget = 0; drawCatEditor(); break;
+    case 'catColor': captureCatForm(); ui.catEdit.color = el.dataset.color; drawCatEditor(); break;
+    case 'catIcon': captureCatForm(); ui.catEdit.icon = el.dataset.icon; drawCatEditor(); break;
+    case 'catBack': ui.catEdit = null; drawCatManage(); break;
+    case 'catDelete': catDeleteConfirm(el.dataset.cat); break;
+    case 'catDelOk': catDeleteOk(el.dataset.cat); break;
+    case 'catDelCancel': drawCatManage(); break;
+    case 'catUp': moveCat(el.dataset.cat, -1); break;
+    case 'catDown': moveCat(el.dataset.cat, 1); break;
+    case 'catRestore': restoreDefaultCats(); break;
+    case 'catRestoreOk': catRestoreOk(); break;
     case 'filterType': ui.filter.type = el.dataset.type; render(); break;
     default: break;
   }
@@ -2155,10 +2441,17 @@ document.addEventListener('submit', e => {
   else if (kind === 'fixed') submitFixed(form);
   else if (kind === 'account') submitAccount(form);
   else if (kind === 'budget') submitBudget(form);
+  else if (kind === 'cat') submitCat(form);
 });
 
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape') { if ($('#modalRoot').innerHTML) closeModal(); }
+  if (e.key === 'Escape') {
+    if ($('#modalRoot').innerHTML) {
+      if (ui.catEdit) { ui.catEdit = null; drawCatManage(); }
+      else if (ui.catMgr) closeCatManage();
+      else closeModal();
+    }
+  }
 });
 
 window.addEventListener('scroll', () => {

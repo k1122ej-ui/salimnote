@@ -1,11 +1,15 @@
 # 살림노트 가계부 — 웹(PWA) 배포본
 
-`index.html` 은 `../gagebu.html` 을 복사해 만든 파일입니다. **여기서 직접 고치지 말고** `gagebu.html` 을 고친 뒤 다시 빌드하세요.
+**이 저장소의 `index.html` 이 앱 본체입니다.** 웹(PWA)과 안드로이드 앱(`android-app/`)이 같은 파일에서 나오므로,
+웹 화면을 고칠 때는 여기서 고치고 아래처럼 앱 assets 를 다시 만드세요.
 
 ```sh
-sh tools/build-pwa.sh        # gagebu.html → salimnote/index.html (아이콘 포함)
-python3 tools/validate_pwa.py salimnote   # 설치 조건 점검
+python3 android-app/tools/build-assets.py          # index.html → android-app/app/src/main/assets/index.html
+cd android-app && gradle assembleRelease          # APK 재빌드
 ```
+
+(예전에 쓰던 `gagebu.html` → `tools/build-pwa.sh` 경로는 이 저장소 밖에 있는 초기 제작용 사본입니다.
+그 파일로 다시 빌드하면 이후에 저장소에 반영된 수정이 사라지니 쓰지 마세요.)
 
 ## 들어 있는 파일
 

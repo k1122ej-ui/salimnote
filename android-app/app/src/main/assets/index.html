@@ -2198,6 +2198,7 @@ function notifJson(key) {
 }
 function notifWrite(key, arr) { try { localStorage.setItem(key, JSON.stringify(arr)); } catch (e) {} }
 function notifRecent() { return notifJson(NOTIF_LOG_KEY).slice(-6).reverse(); }
+let __notifWasOn = NATIVE ? notifEnabled() : null;
 
 function androidNotifChipHTML() {
   if (!NATIVE) return '';
@@ -2228,6 +2229,7 @@ function androidNotifCardHTML() {
       </div>
       <p class="hint" style="padding:0 2px 6px">최근 자동 수집</p>
       ${rows}
+      <p class="hint" style="padding:8px 2px 2px">삼성·샤오미 등 일부 폰은 설정 → 배터리 → 살림노트를 '제한 없음'으로 두면 알림 수집이 더 안정적이에요.</p>
     </div>`;
 }
 
@@ -2288,6 +2290,9 @@ function notifPull() {
 window.SalimBridge = {
   onPending(txt) { return importNotifPayload(txt); },
   onResume() {
+    const on = notifEnabled();
+    if (__notifWasOn === false && on) toast('알림 접근이 켜졌어요. 이제 결제 알림이 자동으로 기록돼요.');
+    __notifWasOn = on;
     if (ui.view === 'settings') render();
     return notifPull();
   },

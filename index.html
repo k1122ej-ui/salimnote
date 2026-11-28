@@ -2074,7 +2074,7 @@ function catDeleteOk(id) {
   save();
   ui.catEdit = null;
   const rn = (S.categories.find(x => x.id === repl) || {}).name || '';
-  toast(n + f ? `'${c.name}'을(를) 지우고 ${n + f}건을 '${rn}'(으)로 옮겼어요` : `'${c.name}' 분류를 삭제했어요`);
+  toast(n + f ? `'${c.name}' 분류를 지우고 ${n + f}건을 '${rn}' 분류로 옮겼어요` : `'${c.name}' 분류를 삭제했어요`);
   drawCatManage();
 }
 function restoreDefaultCats() {
